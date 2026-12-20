@@ -387,6 +387,12 @@ static const struct usb_device_id blacklist_table[] = {
 	/* Additional Realtek 8822CE Bluetooth devices */
 	{ USB_DEVICE(0x04ca, 0x4005), .driver_info = BTUSB_REALTEK },
 
+	/* Realtek 8761BU Bluetooth devices (TP-Link UB500, Asus USB-BT500, etc.) */
+	{ USB_DEVICE(0x2357, 0x0604), .driver_info = BTUSB_REALTEK }, /* TP-Link UB500 */
+	{ USB_DEVICE(0x0b05, 0x190e), .driver_info = BTUSB_REALTEK }, /* Asus USB-BT500 */
+	{ USB_DEVICE(0x2b89, 0x8761), .driver_info = BTUSB_REALTEK }, /* Ugreen CM390 */
+	{ USB_DEVICE(0x2550, 0x8761), .driver_info = BTUSB_REALTEK }, /* MPOW BH456A */
+
 	/* Silicon Wave based devices */
 	{ USB_DEVICE(0x0c10, 0x0000), .driver_info = BTUSB_SWAVE },
 

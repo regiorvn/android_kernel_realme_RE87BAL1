@@ -70,7 +70,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: toolchains
-          key: rm3511-tc-r416183b-gcc49-v1
+          key: rm3511-tc-r416183b-gcc49-v2
 
       - name: Download Clang 12.0.5 (r416183b) + GCC 4.9 toolchains
         if: steps.cache-toolchains.outputs.cache-hit != 'true'
@@ -84,14 +84,14 @@ jobs:
           rm -f /tmp/clang-r416183b.tar.gz
           echo "::endgroup::"
 
-          echo "::group::Downloading GCC 4.9 aarch64-linux-android"
-          git clone --depth=1 \
+          echo "::group::Downloading GCC 4.9 aarch64-linux-android (android12-release)"
+          git clone --depth=1 -b android12-release \
             https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 \
             "${GCC64_DIR}"
           echo "::endgroup::"
 
-          echo "::group::Downloading GCC 4.9 arm-linux-androideabi"
-          git clone --depth=1 \
+          echo "::group::Downloading GCC 4.9 arm-linux-androideabi (android12-release)"
+          git clone --depth=1 -b android12-release \
             https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 \
             "${GCC32_DIR}"
           echo "::endgroup::"
@@ -106,11 +106,14 @@ jobs:
       - name: Ensure KernelSU-Next is present
         run: |
           if [ ! -d "KernelSU-Next/kernel" ]; then
-            echo "KernelSU-Next directory not found; running setup.sh..."
-            curl -LSs "https://raw.githubusercontent.com/rifsxd/KernelSU-Next/next/kernel/setup.sh" | bash -s next-susfs-5.4
+            echo "Cloning KernelSU-Next (legacy branch for Linux 5.4)..."
+            rm -rf KernelSU-Next
+            git clone --depth=1 -b legacy https://github.com/KernelSU-Next/KernelSU-Next.git KernelSU-Next
+            ln -sfn ../KernelSU-Next/kernel drivers/kernelsu
           else
             echo "KernelSU-Next already present."
           fi
+          ls -la drivers/kernelsu/Kconfig
 
       - name: Generate defconfig and merge NetHunter fragment
         run: |
@@ -148,7 +151,7 @@ jobs:
           fi
 
           echo "Key NetHunter & KMI config values:"
-          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|KSU|CFG80211_WEXT|MAC80211_MESH|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
+          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|KSU|CFG80211_WEXT|MAC80211_MESH|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|BT_HCIBTUSB_RTL|BT_RTL|FW_LOADER|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
 
       - name: Compile kernel Image
         run: |
