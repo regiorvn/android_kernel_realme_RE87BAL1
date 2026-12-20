@@ -13,6 +13,11 @@ on:
         required: false
         default: true
         type: boolean
+      build_oot_wifi:
+        description: "Build out-of-tree Realtek Wi-Fi .ko modules (rtl8812au, rtl8814au, rtl8188eus)"
+        required: false
+        default: true
+        type: boolean
       release_tag:
         description: "Optional GitHub Release tag (leave blank for artifacts only)"
         required: false
@@ -193,6 +198,86 @@ jobs:
           echo "Kernel version string:"
           strings "${IMAGE}" | grep -m1 "Linux version 5\.4\." || true
 
+      - name: Build out-of-tree Realtek Wi-Fi modules (.ko)
+        if: inputs.build_oot_wifi != false
+        run: |
+          export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
+          mkdir -p oot_wifi oot_pkg/modules
+
+          # Build each Realtek vendor driver as a separate .ko against our exact out/ tree
+          # (same Clang 12.0.5 + Module.symvers + LTO/CFI) to avoid rtw_* symbol collisions
+          # and keep boot_a Image size + Android 12-9 GKI KMI completely untouched.
+          COMMON_MAKE=(
+            ARCH=arm64
+            KSRC="${OUT_DIR}"
+            KVER="5.4.259"
+            CC=clang
+            CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-android-
+            CROSS_COMPILE_ARM32=arm-linux-androideabi-
+            LD=ld.lld
+            AR=llvm-ar
+            NM=llvm-nm
+            OBJCOPY=llvm-objcopy
+            OBJDUMP=llvm-objdump
+            READELF=llvm-readelf
+            STRIP=llvm-strip
+            CONFIG_PLATFORM_I386_PC=n
+            CONFIG_PLATFORM_ARM64_RPI=n
+            CONFIG_PLATFORM_ARM_AARCH64=y
+            USER_EXTRA_CFLAGS="-Wno-error -Wno-misleading-indentation -Wno-sometimes-uninitialized -Wno-unused-function -Wno-unused-variable -Wno-implicit-fallthrough"
+          )
+
+          build_driver() {
+            local name="$1" repo="$2" branch="$3" ko_name="$4"
+            echo "::group::Building ${name} (${ko_name})"
+            rm -rf "oot_wifi/${name}"
+            if git clone --depth=1 -b "${branch}" "${repo}" "oot_wifi/${name}"; then
+              make -C "oot_wifi/${name}" -j"$(nproc)" "${COMMON_MAKE[@]}" modules || echo "::warning::${name} failed to compile (check log above)"
+              if [ -f "oot_wifi/${name}/${ko_name}" ]; then
+                llvm-strip --strip-unneeded "oot_wifi/${name}/${ko_name}" || true
+                cp -f "oot_wifi/${name}/${ko_name}" "oot_pkg/modules/${ko_name}"
+                echo "OK: built ${ko_name}"
+              else
+                echo "::warning::${ko_name} not produced"
+              fi
+            else
+              echo "::warning::Failed to clone ${repo}"
+            fi
+            echo "::endgroup::"
+          }
+
+          build_driver "rtl8812au"  "https://github.com/aircrack-ng/rtl8812au.git"  "v5.6.4.2" "88XXau.ko"
+          build_driver "rtl8814au"  "https://github.com/aircrack-ng/rtl8814au.git"  "v5.8.5.1" "8814au.ko"
+          build_driver "rtl8188eus" "https://github.com/aircrack-ng/rtl8188eus.git" "v5.3.9"   "8188eu.ko"
+
+          ls -lh oot_pkg/modules/ || true
+          if ls oot_pkg/modules/*.ko >/dev/null 2>&1; then
+            printf '%s\n' \
+              "id=rmx3511_nh_wifi" \
+              "name=RMX3511 NetHunter Realtek Wi-Fi Modules" \
+              "version=v1.0" \
+              "versionCode=1" \
+              "author=regiorvn" \
+              "description=Out-of-tree Realtek monitor/injection modules (88XXau, 8814au, 8188eu) built against the exact RMX3511 Nyx NetHunter kernel." \
+              > oot_pkg/module.prop
+            printf '%s\n' \
+              '#!/system/bin/sh' \
+              'MODDIR=${0%/*}' \
+              'for ko in "$MODDIR"/modules/*.ko; do' \
+              '  [ -f "$ko" ] && insmod "$ko" 2>/dev/null || true' \
+              'done' \
+              > oot_pkg/service.sh
+            chmod 755 oot_pkg/service.sh
+            SHORT_SHA="${GITHUB_SHA::7}"
+            MOD_ZIP="RMX3511-NetHunter-WiFi-Modules-${SHORT_SHA}.zip"
+            (cd oot_pkg && zip -r9 "../${MOD_ZIP}" .)
+            echo "MOD_ZIP=${MOD_ZIP}" >> "$GITHUB_ENV"
+            ls -lh "${MOD_ZIP}"
+          else
+            echo "::warning::No out-of-tree Wi-Fi .ko modules were produced."
+          fi
+
       - name: Package AnyKernel3 zip (boot only)
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
@@ -214,6 +299,7 @@ jobs:
           name: RMX3511-NetHunter-Kernel-${{ github.sha }}
           path: |
             ${{ env.ZIP_NAME }}
+            RMX3511-NetHunter-WiFi-Modules-*.zip
             out/arch/arm64/boot/Image
             out/.config
             out/kernel_build.log
