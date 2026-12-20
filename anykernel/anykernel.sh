@@ -17,7 +17,7 @@ device.name2=RMX3511
 device.name3=RMX3511T2
 device.name4=ums9230_nico
 device.name5=
-supported.versions=13
+supported.versions=12 - 13
 supported.patchlevels=
 supported.vendorpatchlevels=
 '; } # end properties

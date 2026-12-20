@@ -199,7 +199,7 @@ jobs:
           strings "${IMAGE}" | grep -m1 "Linux version 5\.4\." || true
 
       - name: Build out-of-tree Realtek Wi-Fi modules (.ko)
-        if: inputs.build_oot_wifi != false
+        if: github.event_name == 'push' || inputs.build_oot_wifi != false
         run: |
           export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
           mkdir -p oot_wifi oot_pkg/modules
