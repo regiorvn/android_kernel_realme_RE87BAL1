@@ -209,7 +209,8 @@ jobs:
           # and keep boot_a Image size + Android 12-9 GKI KMI completely untouched.
           COMMON_MAKE=(
             ARCH=arm64
-            KSRC="${OUT_DIR}"
+            KSRC="${GITHUB_WORKSPACE}"
+            O="${OUT_DIR}"
             KVER="5.4.259"
             CC=clang
             CLANG_TRIPLE=aarch64-linux-gnu-
@@ -225,7 +226,8 @@ jobs:
             CONFIG_PLATFORM_I386_PC=n
             CONFIG_PLATFORM_ARM64_RPI=n
             CONFIG_PLATFORM_ARM_AARCH64=y
-            USER_EXTRA_CFLAGS="-DCONFIG_LITTLE_ENDIAN -Wno-error -Wno-unknown-warning-option -Wno-misleading-indentation -Wno-sometimes-uninitialized -Wno-unused-function -Wno-unused-variable -Wno-implicit-fallthrough"
+            CONFIG_IOCTL_CFG80211=y
+            USER_EXTRA_CFLAGS="-DCONFIG_LITTLE_ENDIAN -DCONFIG_IOCTL_CFG80211 -DRTW_USE_CFG80211_STA_EVENT -Wno-error -Wno-unknown-warning-option -Wno-misleading-indentation -Wno-sometimes-uninitialized -Wno-unused-function -Wno-unused-variable -Wno-implicit-fallthrough"
           )
 
           build_driver() {
@@ -235,6 +237,8 @@ jobs:
             if git clone --depth=1 -b "${branch}" "${repo}" "oot_wifi/${name}"; then
               # Strip GCC-only warning flags that Clang 12.0.5 rejects as errors
               sed -i 's/-Wno-stringop-overread//g; s/-Wno-cast-function-type//g; s/-Wno-packed-not-aligned//g' "oot_wifi/${name}/Makefile" || true
+              # Ensure out/ O= directory is passed through to kbuild
+              sed -i 's/-C \$(KSRC) M=/-C $(KSRC) O=$(O) M=/g' "oot_wifi/${name}/Makefile" || true
               make -C "oot_wifi/${name}" -j"$(nproc)" "${COMMON_MAKE[@]}" modules || echo "::warning::${name} failed to compile (check log above)"
               if [ -f "oot_wifi/${name}/${ko_name}" ]; then
                 llvm-strip --strip-unneeded "oot_wifi/${name}/${ko_name}" || true
