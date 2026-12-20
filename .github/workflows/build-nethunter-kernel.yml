@@ -1,0 +1,231 @@
+name: Build NetHunter Kernel (RMX3511 / RE87BAL1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: "Base defconfig"
+        required: false
+        default: "realme_c35_nyx_ksu_defconfig"
+        type: string
+      apply_nethunter_fragment:
+        description: "Merge arch/arm64/configs/nethunter_fragment.config"
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: "Optional GitHub Release tag (leave blank for artifacts only)"
+        required: false
+        default: ""
+        type: string
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - ".github/workflows/build-nethunter-kernel.yml"
+      - "arch/arm64/configs/nethunter_fragment.config"
+      - "anykernel/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ARM64 GKI Kernel + AnyKernel3
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+
+    env:
+      ARCH: arm64
+      SUBARCH: arm64
+      CLANG_DIR: ${{ github.workspace }}/toolchains/clang-r416183b
+      GCC64_DIR: ${{ github.workspace }}/toolchains/gcc-arm64
+      GCC32_DIR: ${{ github.workspace }}/toolchains/gcc-arm32
+      OUT_DIR: ${{ github.workspace }}/out
+
+    steps:
+      - name: Check out kernel repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Show runner resources
+        run: |
+          nproc
+          free -h
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio curl flex git kmod \
+            libelf-dev libncurses-dev libssl-dev lz4 python3 \
+            unzip wget xz-utils zip zstd
+
+      - name: Cache toolchains
+        id: cache-toolchains
+        uses: actions/cache@v4
+        with:
+          path: toolchains
+          key: rm3511-tc-r416183b-gcc49-v1
+
+      - name: Download Clang 12.0.5 (r416183b) + GCC 4.9 toolchains
+        if: steps.cache-toolchains.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${CLANG_DIR}" "${GCC64_DIR}" "${GCC32_DIR}"
+
+          echo "::group::Downloading AOSP Clang r416183b (12.0.5)"
+          curl -fsSL -o /tmp/clang-r416183b.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz"
+          tar -xzf /tmp/clang-r416183b.tar.gz -C "${CLANG_DIR}"
+          rm -f /tmp/clang-r416183b.tar.gz
+          echo "::endgroup::"
+
+          echo "::group::Downloading GCC 4.9 aarch64-linux-android"
+          git clone --depth=1 \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 \
+            "${GCC64_DIR}"
+          echo "::endgroup::"
+
+          echo "::group::Downloading GCC 4.9 arm-linux-androideabi"
+          git clone --depth=1 \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 \
+            "${GCC32_DIR}"
+          echo "::endgroup::"
+
+      - name: Verify toolchain binaries
+        run: |
+          export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
+          clang --version
+          aarch64-linux-android-gcc --version | head -n 1
+          arm-linux-androideabi-gcc --version | head -n 1
+
+      - name: Ensure KernelSU-Next is present
+        run: |
+          if [ ! -d "KernelSU-Next/kernel" ]; then
+            echo "KernelSU-Next directory not found; running setup.sh..."
+            curl -LSs "https://raw.githubusercontent.com/rifsxd/KernelSU-Next/next/kernel/setup.sh" | bash -s next-susfs-5.4
+          else
+            echo "KernelSU-Next already present."
+          fi
+
+      - name: Generate defconfig and merge NetHunter fragment
+        run: |
+          export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
+          BASE_DEFCONFIG="${{ inputs.defconfig || 'realme_c35_nyx_ksu_defconfig' }}"
+          MAKE_ARGS=(
+            ARCH=arm64
+            O="${OUT_DIR}"
+            CC=clang
+            CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-android-
+            CROSS_COMPILE_ARM32=arm-linux-androideabi-
+            LD=ld.lld
+            AR=llvm-ar
+            NM=llvm-nm
+            OBJCOPY=llvm-objcopy
+            OBJDUMP=llvm-objdump
+            READELF=llvm-readelf
+            OBJSIZE=llvm-size
+            STRIP=llvm-strip
+            LLVM_AR=llvm-ar
+            LLVM_DIS=llvm-dis
+            BSP_BUILD_ANDROID_OS=y
+            BSP_BUILD_FAMILY=qogirl6
+          )
+
+          echo "Using base defconfig: ${BASE_DEFCONFIG}"
+          make "${MAKE_ARGS[@]}" "${BASE_DEFCONFIG}"
+
+          if [ "${{ inputs.apply_nethunter_fragment }}" != "false" ] && [ -f "arch/arm64/configs/nethunter_fragment.config" ]; then
+            echo "Merging arch/arm64/configs/nethunter_fragment.config..."
+            KCONFIG_CONFIG="${OUT_DIR}/.config" scripts/kconfig/merge_config.sh -m -O "${OUT_DIR}" \
+              "${OUT_DIR}/.config" arch/arm64/configs/nethunter_fragment.config
+            make "${MAKE_ARGS[@]}" olddefconfig
+          fi
+
+          echo "Key NetHunter & KMI config values:"
+          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|KSU|CFG80211_WEXT|MAC80211_MESH|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
+
+      - name: Compile kernel Image
+        run: |
+          export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
+          mkdir -p "${OUT_DIR}"
+          make -j"$(nproc)" \
+            ARCH=arm64 \
+            O="${OUT_DIR}" \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            LD=ld.lld \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            READELF=llvm-readelf \
+            OBJSIZE=llvm-size \
+            STRIP=llvm-strip \
+            LLVM_AR=llvm-ar \
+            LLVM_DIS=llvm-dis \
+            BSP_BUILD_ANDROID_OS=y \
+            BSP_BUILD_FAMILY=qogirl6 \
+            2>&1 | tee "${OUT_DIR}/kernel_build.log"
+
+      - name: Verify built Image size and version string
+        run: |
+          IMAGE="${OUT_DIR}/arch/arm64/boot/Image"
+          test -f "${IMAGE}"
+          SIZE=$(stat -c%s "${IMAGE}")
+          echo "Image size: ${SIZE} bytes ($((SIZE / 1024 / 1024)) MiB)"
+          # boot_a is 64 MiB (67,108,864 bytes), stock ramdisk is ~1.4 MiB, header is 4 KiB
+          MAX_SIZE=$((64 * 1024 * 1024 - 4 * 1024 * 1024))
+          if [ "${SIZE}" -gt "${MAX_SIZE}" ]; then
+            echo "::error::Kernel Image (${SIZE} bytes) exceeds safe boot_a limit (${MAX_SIZE} bytes)!"
+            exit 1
+          fi
+          echo "Kernel version string:"
+          strings "${IMAGE}" | grep -m1 "Linux version 5\.4\." || true
+
+      - name: Package AnyKernel3 zip (boot only)
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/LICENSE
+          cp -f anykernel/anykernel.sh AnyKernel3/anykernel.sh
+          chmod +x AnyKernel3/anykernel.sh
+          cp -f "${OUT_DIR}/arch/arm64/boot/Image" AnyKernel3/Image
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ZIP_NAME="RMX3511-Nyx-NetHunter-KSU-${SHORT_SHA}.zip"
+          (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" . -x "*.git*")
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+          ls -lh "${ZIP_NAME}"
+          unzip -l "${ZIP_NAME}"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RMX3511-NetHunter-Kernel-${{ github.sha }}
+          path: |
+            ${{ env.ZIP_NAME }}
+            out/arch/arm64/boot/Image
+            out/.config
+            out/kernel_build.log
+          retention-days: 30
+
+      - name: Create GitHub Release (optional)
+        if: inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: "RMX3511 NetHunter Kernel (${{ inputs.release_tag }})"
+          body: |
+            Kali NetHunter + KernelSU-Next kernel for Realme C35 (`RMX3511` / `RE87BAL1` / `ums9230_nico`, Android 13 `RMX3511T2_13.F.89`).
+            - AnyKernel3 patches **`boot` only** (never touches `vendor_boot_a`).
+            - Always back up `boot_a` in TWRP before flashing and keep `vbmeta_a` verification disabled.
+          files: |
+            ${{ env.ZIP_NAME }}
+            out/arch/arm64/boot/Image
