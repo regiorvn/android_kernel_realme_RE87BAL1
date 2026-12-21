@@ -144,12 +144,18 @@ jobs:
           fi
 
           echo "Key NetHunter & KMI config values:"
-          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|CFG80211_WEXT|MAC80211_MESH|MAC80211_HWSIM|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|BT_HCIBTUSB_RTL|BT_RTL|FW_LOADER|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
+          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|CFG80211_WEXT|MAC80211_MESH|MAC80211_HWSIM|BRIDGE_NETFILTER|NF_TABLES|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|BT_HCIBTUSB_RTL|BT_RTL|FW_LOADER|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
 
           if grep -q "^CONFIG_MAC80211_HWSIM=y" "${OUT_DIR}/.config"; then
             echo "::error::CONFIG_MAC80211_HWSIM=y hijacks wlan0/wlan1 from Unisoc sc2355 Wi-Fi!"
             exit 1
           fi
+          for bad in CONFIG_CFG80211_WEXT CONFIG_MAC80211_MESH CONFIG_BRIDGE_NETFILTER CONFIG_NF_TABLES; do
+            if grep -q "^${bad}=y" "${OUT_DIR}/.config"; then
+              echo "::error::${bad}=y breaks stock Android 12-9 GKI KMI/struct ABI for sc2355 Wi-Fi/hotspot!"
+              exit 1
+            fi
+          done
 
       - name: Compile kernel Image
         run: |
