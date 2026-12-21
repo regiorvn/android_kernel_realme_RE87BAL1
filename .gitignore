@@ -147,3 +147,14 @@ x509.genkey
 
 
 !/.github
+
+# Local build outputs, toolchains, and stock images
+/out/
+kernel_log.log
+/toolchains/
+/RMX3511T2_13.F.89 ORIG IMG/
+*.img
+*.zip
+/AnyKernel3/
+/oot_wifi/
+/oot_pkg/

@@ -6,7 +6,7 @@ on:
       defconfig:
         description: "Base defconfig"
         required: false
-        default: "realme_c35_nyx_ksu_defconfig"
+        default: "realme_c35_nyx_defconfig"
         type: string
       apply_nethunter_fragment:
         description: "Merge arch/arm64/configs/nethunter_fragment.config"
@@ -108,22 +108,10 @@ jobs:
           aarch64-linux-android-gcc --version | head -n 1
           arm-linux-androideabi-gcc --version | head -n 1
 
-      - name: Ensure KernelSU-Next is present
-        run: |
-          if [ ! -d "KernelSU-Next/kernel" ]; then
-            echo "Cloning KernelSU-Next (legacy branch for Linux 5.4)..."
-            rm -rf KernelSU-Next
-            git clone --depth=1 -b legacy https://github.com/KernelSU-Next/KernelSU-Next.git KernelSU-Next
-            ln -sfn ../KernelSU-Next/kernel drivers/kernelsu
-          else
-            echo "KernelSU-Next already present."
-          fi
-          ls -la drivers/kernelsu/Kconfig
-
       - name: Generate defconfig and merge NetHunter fragment
         run: |
           export PATH="${CLANG_DIR}/bin:${GCC64_DIR}/bin:${GCC32_DIR}/bin:${PATH}"
-          BASE_DEFCONFIG="${{ inputs.defconfig || 'realme_c35_nyx_ksu_defconfig' }}"
+          BASE_DEFCONFIG="${{ inputs.defconfig || 'realme_c35_nyx_defconfig' }}"
           MAKE_ARGS=(
             ARCH=arm64
             O="${OUT_DIR}"
@@ -156,7 +144,7 @@ jobs:
           fi
 
           echo "Key NetHunter & KMI config values:"
-          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|KSU|CFG80211_WEXT|MAC80211_MESH|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|BT_HCIBTUSB_RTL|BT_RTL|FW_LOADER|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
+          grep -E "^(CONFIG_|# CONFIG_)(LOCALVERSION|MODULES|MODULE_UNLOAD|MODVERSIONS|MODULE_SIG_FORCE|LTO_CLANG|CFI_CLANG|CFG80211_WEXT|MAC80211_MESH|ATH9K_HTC|RT2800USB|RTL8XXXU|MT7601U|USB_CONFIGFS_F_HID|USB_CONFIGFS_RNDIS|BT_HCIBTUSB|BT_HCIBTUSB_RTL|BT_RTL|FW_LOADER|USB_SERIAL_CP210X|USB_SERIAL_FTDI_SIO)=" "${OUT_DIR}/.config" || true
 
       - name: Compile kernel Image
         run: |
@@ -293,7 +281,7 @@ jobs:
           cp -f "${OUT_DIR}/arch/arm64/boot/Image" AnyKernel3/Image
 
           SHORT_SHA="${GITHUB_SHA::7}"
-          ZIP_NAME="RMX3511-Nyx-NetHunter-KSU-${SHORT_SHA}.zip"
+          ZIP_NAME="RMX3511-Nyx-NetHunter-${SHORT_SHA}.zip"
           (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" . -x "*.git*")
           echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
           ls -lh "${ZIP_NAME}"
@@ -318,7 +306,7 @@ jobs:
           tag_name: ${{ inputs.release_tag }}
           name: "RMX3511 NetHunter Kernel (${{ inputs.release_tag }})"
           body: |
-            Kali NetHunter + KernelSU-Next kernel for Realme C35 (`RMX3511` / `RE87BAL1` / `ums9230_nico`, Android 13 `RMX3511T2_13.F.89`).
+            Kali NetHunter kernel (Magisk-compatible, no KernelSU) for Realme C35 (`RMX3511` / `RE87BAL1` / `ums9230_nico`, Android 13 `RMX3511T2_13.F.89`).
             - AnyKernel3 patches **`boot` only** (never touches `vendor_boot_a`).
             - Always back up `boot_a` in TWRP before flashing and keep `vbmeta_a` verification disabled.
           files: |

@@ -63,14 +63,6 @@
                 "repo": "https://github.com/rifsxd/AnyKernel3",
                 "branch": "master"
             }
-        },
-        "KernelSU": {
-            "enable": false,
-            "custom": {
-                "user": "rifsxd",
-                "branch": "next",
-                "repo": "KernelSU-Next"
-            }
         }
     }
 ]

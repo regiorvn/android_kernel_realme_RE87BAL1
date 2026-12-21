@@ -14,8 +14,9 @@ function usage() {
 
 
 # Check if an argument is passed
-if [ -z "$0" ]; then
+if [ -z "$1" ]; then
     usage
+    exit 1
 fi
 
 # Check if export.env exists and source it
@@ -32,19 +33,10 @@ base_command='make ARCH="arm64" O="out" CC="clang" CLANG_TRIPLE="aarch64-linux-g
 # Execute the respective command based on the input
 case "$1" in
     clean)
-        eval "rm -rf out kernel_log.log"
-        ;;
-    kernelsu)
-        eval "curl -LSs "https://raw.githubusercontent.com/rifsxd/KernelSU-Next/next/kernel/setup.sh" | bash -s next-susfs-5.4"
+        rm -rf out kernel_log.log
         ;;
     config-stock)
         eval "$base_command realme_c35_nyx_defconfig"
-        ;;
-    config-ksu)
-        eval "$base_command realme_c35_nyx_ksu_defconfig"
-        ;;
-    config-ksu-susfs)
-        eval "$base_command realme_c35_nyx_ksu_susfs_defconfig"
         ;;
     compile)
         eval "$base_command -j$(nproc) 2>&1 | tee ./out/kernel_log.log"

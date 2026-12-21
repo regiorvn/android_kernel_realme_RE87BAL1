@@ -6,7 +6,7 @@
 ### AnyKernel setup
 # global properties
 properties() { '
-kernel.string=Nyx NetHunter Kernel (KernelSU-Next) for Realme C35 (RMX3511 / RE87BAL1)
+kernel.string=Nyx NetHunter Kernel for Realme C35 (RMX3511 / RE87BAL1)
 do.devicecheck=1
 do.modules=0
 do.systemless=1
