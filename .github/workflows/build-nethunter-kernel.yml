@@ -278,6 +278,23 @@ jobs:
           rm -rf AnyKernel3/.git AnyKernel3/README.md AnyKernel3/LICENSE
           cp -f anykernel/anykernel.sh AnyKernel3/anykernel.sh
           chmod +x AnyKernel3/anykernel.sh
+
+          echo "Verifying AnyKernel3 anykernel.sh variables and line endings..."
+          if grep -q $'\r' AnyKernel3/anykernel.sh; then
+            echo "::error::anykernel.sh contains CRLF line endings; LF is required!"
+            exit 1
+          fi
+          for required in 'BLOCK=boot;' 'IS_SLOT_DEVICE=1;' 'RAMDISK_COMPRESSION=auto;' 'PATCH_VBMETA_FLAG=0;'; do
+            if ! grep -qxF "${required}" AnyKernel3/anykernel.sh; then
+              echo "::error::Missing required line in anykernel.sh: ${required}"
+              exit 1
+            fi
+          done
+          if grep -qE '^[[:space:]]*(block|is_slot_device|ramdisk_compression|patch_vbmeta_flag)=' AnyKernel3/anykernel.sh; then
+            echo "::error::Found deprecated lowercase variable(s) in anykernel.sh!"
+            exit 1
+          fi
+
           cp -f "${OUT_DIR}/arch/arm64/boot/Image" AnyKernel3/Image
 
           SHORT_SHA="${GITHUB_SHA::7}"
@@ -307,8 +324,9 @@ jobs:
           name: "RMX3511 NetHunter Kernel (${{ inputs.release_tag }})"
           body: |
             Kali NetHunter kernel (Magisk-compatible, no KernelSU) for Realme C35 (`RMX3511` / `RE87BAL1` / `ums9230_nico`, Android 13 `RMX3511T2_13.F.89`).
-            - AnyKernel3 patches **`boot` only** (never touches `vendor_boot_a`).
-            - Always back up `boot_a` in TWRP before flashing and keep `vbmeta_a` verification disabled.
+            - AnyKernel3 patches **`boot` only** (never touches `vendor_boot_a`) and keeps stock `vbmeta_a` untouched (`PATCH_VBMETA_FLAG=0`).
+            - Always back up `boot_a` in TWRP before flashing.
+            - **Flashing tip:** If TWRP `adb sideload` hangs, use `adb push <zip> /tmp/ && adb shell twrp install /tmp/<zip>`.
           files: |
             ${{ env.ZIP_NAME }}
             out/arch/arm64/boot/Image
