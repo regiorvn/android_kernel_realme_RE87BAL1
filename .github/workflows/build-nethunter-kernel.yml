@@ -150,9 +150,9 @@ jobs:
             echo "::error::CONFIG_MAC80211_HWSIM=y hijacks wlan0/wlan1 from Unisoc sc2355 Wi-Fi!"
             exit 1
           fi
-          for bad in CONFIG_CFG80211_WEXT CONFIG_MAC80211_MESH CONFIG_BRIDGE_NETFILTER CONFIG_NF_TABLES; do
+          for bad in CONFIG_CFG80211_WEXT CONFIG_MAC80211_MESH CONFIG_BRIDGE_NETFILTER CONFIG_NF_TABLES CONFIG_USER_NS CONFIG_PID_NS; do
             if grep -q "^${bad}=y" "${OUT_DIR}/.config"; then
-              echo "::error::${bad}=y breaks stock Android 12-9 GKI KMI/struct ABI for sc2355 Wi-Fi/hotspot!"
+              echo "::error::${bad}=y breaks stock Android 12-9 GKI KMI/struct ABI or TWRP recovery boot!"
               exit 1
             fi
           done
