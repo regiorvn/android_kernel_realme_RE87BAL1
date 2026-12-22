@@ -150,7 +150,7 @@ jobs:
             echo "::error::CONFIG_MAC80211_HWSIM=y hijacks wlan0/wlan1 from Unisoc sc2355 Wi-Fi!"
             exit 1
           fi
-          for bad in CONFIG_CFG80211_WEXT CONFIG_MAC80211_MESH CONFIG_BRIDGE_NETFILTER CONFIG_NF_TABLES CONFIG_USER_NS CONFIG_PID_NS; do
+          for bad in CONFIG_CFG80211_WEXT CONFIG_MAC80211_MESH CONFIG_BRIDGE_NETFILTER CONFIG_NF_TABLES CONFIG_USER_NS CONFIG_PID_NS CONFIG_POSIX_MQUEUE; do
             if grep -q "^${bad}=y" "${OUT_DIR}/.config"; then
               echo "::error::${bad}=y breaks stock Android 12-9 GKI KMI/struct ABI or TWRP recovery boot!"
               exit 1
@@ -196,6 +196,16 @@ jobs:
           fi
           echo "Kernel version string:"
           strings "${IMAGE}" | grep -m1 "Linux version 5\.4\." || true
+
+          echo "Checking key stock 5.4.254 symbol CRCs in out/Module.symvers:"
+          if [ -f "${OUT_DIR}/Module.symvers" ]; then
+            for pair in "module_layout:0x2f279e7b" "_dev_err:0xe92c3701" "devm_pwm_get:0x2b2f232e"; do
+              sym="${pair%%:*}"
+              want="${pair##*:}"
+              got=$(awk -v s="${sym}" '$2 == s {print $1}' "${OUT_DIR}/Module.symvers")
+              echo "  ${sym}: built=${got} stock=${want}"
+            done
+          fi
 
       - name: Build out-of-tree Realtek Wi-Fi modules (.ko)
         if: github.event_name == 'push' || inputs.build_oot_wifi != false
@@ -324,6 +334,7 @@ jobs:
             RMX3511-NetHunter-WiFi-Modules-*.zip
             out/arch/arm64/boot/Image
             out/.config
+            out/Module.symvers
             out/kernel_build.log
           retention-days: 30
 
