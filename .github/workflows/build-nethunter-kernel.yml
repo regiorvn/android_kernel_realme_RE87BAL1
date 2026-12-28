@@ -251,6 +251,15 @@ jobs:
               grep -rlE "\(void[[:space:]]*\(\*\)[[:space:]]*\(unsigned long\)\)" "oot_wifi/${name}" | \
                 xargs -r sed -i -E 's/\(void[[:space:]]*\(\*\)[[:space:]]*\(unsigned long\)\)[[:space:]]*//g'
 
+              # Fix Clang CFI ndo_start_xmit mismatch: int (*)(_pkt *, _nic_hdl) -> netdev_tx_t (*)(struct sk_buff *, struct net_device *)
+              # Without this, CONFIG_CFI_CLANG=y panics in __cfi_check_fail [8188eu] inside xmit_one() when injecting packets (wifite/aireplay-ng)!
+              if [ -f "oot_wifi/${name}/include/xmit_osdep.h" ] && [ -f "oot_wifi/${name}/os_dep/linux/xmit_linux.c" ]; then
+                sed -i -E 's/extern[[:space:]]+int[[:space:]]+(_?rtw_xmit_entry)\(_pkt[[:space:]]*\*[[:space:]]*pkt,[[:space:]]*_nic_hdl[[:space:]]*pnetdev\);/extern netdev_tx_t \1(struct sk_buff *pkt, struct net_device *pnetdev);/g' \
+                  "oot_wifi/${name}/include/xmit_osdep.h"
+                sed -i -E 's/^int[[:space:]]+(_?rtw_xmit_entry)\(_pkt[[:space:]]*\*[[:space:]]*pkt,[[:space:]]*_nic_hdl[[:space:]]*pnetdev\)/netdev_tx_t \1(struct sk_buff *pkt, struct net_device *pnetdev)/g' \
+                  "oot_wifi/${name}/os_dep/linux/xmit_linux.c"
+              fi
+
               # Strip GCC-only warning flags that Clang 12.0.5 rejects as errors
               sed -i 's/-Wno-stringop-overread//g; s/-Wno-cast-function-type//g; s/-Wno-packed-not-aligned//g' "oot_wifi/${name}/Makefile" || true
               # Ensure out/ O= directory is passed through to kbuild
