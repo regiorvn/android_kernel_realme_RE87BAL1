@@ -30,6 +30,7 @@ on:
     paths:
       - ".github/workflows/build-nethunter-kernel.yml"
       - "arch/arm64/configs/nethunter_fragment.config"
+      - "drivers/bluetooth/**"
       - "anykernel/**"
 
 permissions:
