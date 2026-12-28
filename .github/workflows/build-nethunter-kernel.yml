@@ -244,6 +244,13 @@ jobs:
             echo "::group::Building ${name} (${ko_name})"
             rm -rf "oot_wifi/${name}"
             if git clone --depth=1 -b "${branch}" "${repo}" "oot_wifi/${name}"; then
+              # Fix Clang CFI tasklet_init callback mismatch: void (*)(void *) -> void (*)(unsigned long)
+              # Without this, CONFIG_CFI_CLANG=y panics in __cfi_check_fail [8188eu] inside softirq on monitor mode!
+              grep -rlE "(usb_recv_tasklet|rtl8188eu_xmit_tasklet|rtl8812au_xmit_tasklet|rtl8814au_xmit_tasklet|mpath_tx_tasklet_hdl)\s*\(\s*void\s*\*\s*priv\s*\)" "oot_wifi/${name}" | \
+                xargs -r sed -i -E 's/(usb_recv_tasklet|rtl8188eu_xmit_tasklet|rtl8812au_xmit_tasklet|rtl8814au_xmit_tasklet|mpath_tx_tasklet_hdl)\(([[:space:]]*)void[[:space:]]*\*[[:space:]]*priv([[:space:]]*)\)/\1(\2unsigned long priv\3)/g'
+              grep -rlE "\(void[[:space:]]*\(\*\)[[:space:]]*\(unsigned long\)\)" "oot_wifi/${name}" | \
+                xargs -r sed -i -E 's/\(void[[:space:]]*\(\*\)[[:space:]]*\(unsigned long\)\)[[:space:]]*//g'
+
               # Strip GCC-only warning flags that Clang 12.0.5 rejects as errors
               sed -i 's/-Wno-stringop-overread//g; s/-Wno-cast-function-type//g; s/-Wno-packed-not-aligned//g' "oot_wifi/${name}/Makefile" || true
               # Ensure out/ O= directory is passed through to kbuild
